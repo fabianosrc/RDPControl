@@ -667,6 +667,54 @@ Describe 'Find-BinarySignature' {
             $offsets | Should -Contain 32
         }
 
+        It 'ignores non-forward short branches with displacement <Displacement>' -TestCases @(
+            @{ Displacement = 0x00 }
+            @{ Displacement = 0x80 }
+            @{ Displacement = 0xFF }
+        ) {
+            param ($Displacement)
+
+            [byte[]]$bytes = New-Pass2TestByte
+            $bytes[70] = 0x75
+            $bytes[71] = $Displacement
+
+            $result = Find-BinarySignature -Bytes $bytes
+
+            $result.Found            | Should -Be $true
+            $result.SignatureIndex   | Should -Be 60
+            $result.EnforcementCount | Should -Be 3
+            $result.Enforcements.Offset | Should -Not -Contain 70
+        }
+
+        It 'accepts forward short branches with displacement <Displacement>' -TestCases @(
+            @{ Displacement = 0x01; Target = 73 }
+            @{ Displacement = 0x7F; Target = 199 }
+        ) {
+            param ($Displacement, $Target)
+
+            [byte[]]$bytes = New-Pass2TestByte
+            $bytes[70] = 0x75
+            $bytes[71] = $Displacement
+
+            $result = Find-BinarySignature -Bytes $bytes
+            $branch = $result.Enforcements | Where-Object -Property Offset -EQ 70
+
+            $result.EnforcementCount | Should -Be 4
+            $branch.Target            | Should -Be $Target
+        }
+
+        It 'ignores a positive short displacement that targets outside the buffer' {
+            [byte[]]$bytes = New-Pass2TestByte
+            $bytes[175] = 0x75
+            $bytes[176] = 0x7F
+
+            $result = Find-BinarySignature -Bytes $bytes
+
+            $result.Found            | Should -Be $true
+            $result.EnforcementCount | Should -Be 3
+            $result.Enforcements.Offset | Should -Not -Contain 175
+        }
+
         It 'detects convergence from short JNE (0x75) branches' {
             $result = Find-BinarySignature -Bytes (New-ShortBranchTestByte -ShortOpcode 0x75)
             $result.Found    | Should -Be $true
