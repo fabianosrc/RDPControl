@@ -169,8 +169,9 @@ function Find-BinarySignature {
                     return $null
                 }
 
-                [sbyte]$rel8 = [System.Convert]::ToSByte($Data[$Offset + 1])
-                if ($rel8 -le 0) {
+                # A set sign bit encodes a negative rel8. Only forward jumps qualify.
+                [int]$rel8 = $Data[$Offset + 1]
+                if ($rel8 -eq 0 -or $rel8 -gt 0x7F) {
                     return $null
                 }
 
